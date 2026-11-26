@@ -1,0 +1,27 @@
+
+# Python virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Local databases
+*.sqlite
+*.sqlite-*
+*.db
+
+# Generated data and logs
+data/
+artifacts/
+logs/
+
+# Temporary files
+*.log
