@@ -2,6 +2,9 @@
 import streamlit as st
 from services.semgrep_service import parse_semgrep_report
 
+from services.trivy_service import parse_trivy_report
+
+
 from services.github_service import (
     get_public_repository,
     get_workflow_runs,
@@ -592,6 +595,135 @@ if uploaded_file is not None:
         st.caption(
             "A successful scan or zero findings "
             "does not guarantee vulnerability-free code."
+        )
+
+# ==========================================
+# TRIVY DEPENDENCY SECURITY DASHBOARD
+# ==========================================
+
+st.divider()
+
+st.header("Trivy Dependency Analysis")
+
+st.write(
+    "Upload the Trivy JSON report generated "
+    "by our GitHub Actions security workflow."
+)
+
+uploaded_trivy = st.file_uploader(
+    "Upload trivy-report.json",
+    type=["json"],
+    key="trivy_report_upload",
+)
+
+if uploaded_trivy is not None:
+
+    try:
+        trivy_data = parse_trivy_report(
+            uploaded_trivy.getvalue()
+        )
+
+    except ValueError as error:
+        st.error(str(error))
+
+    else:
+        st.success("Trivy report loaded successfully!")
+
+        # --------------------------
+        # SUMMARY METRICS
+        # --------------------------
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric(
+            "Packages Identified",
+            trivy_data["package_count"],
+        )
+
+        col2.metric(
+            "Vulnerabilities",
+            trivy_data["vulnerability_count"],
+        )
+
+        col3.metric(
+            "Python Scan Targets",
+            len(trivy_data["targets"]),
+        )
+
+        st.caption(
+            "Trivy version: "
+            f"{trivy_data['scanner_version']}"
+        )
+
+        st.divider()
+
+        # --------------------------
+        # DEPENDENCY INVENTORY
+        # --------------------------
+
+        st.subheader("Identified Dependencies")
+
+        if trivy_data["dependency_inventory_found"]:
+
+            st.dataframe(
+                trivy_data["packages"],
+                hide_index=True,
+                use_container_width=True,
+            )
+
+        else:
+            st.warning(
+                "No Python dependency inventory was "
+                "identified. Vulnerability coverage "
+                "cannot be confirmed."
+            )
+
+        st.divider()
+
+        # --------------------------
+        # VULNERABILITY ANALYSIS
+        # --------------------------
+
+        st.subheader("Dependency Vulnerabilities")
+
+        vulnerabilities = trivy_data[
+            "vulnerabilities"
+        ]
+
+        if vulnerabilities:
+
+            st.dataframe(
+                vulnerabilities,
+                hide_index=True,
+                use_container_width=True,
+            )
+
+            st.subheader("Severity Distribution")
+
+            severity_rows = [
+                {
+                    "Severity": severity,
+                    "Count": count,
+                }
+                for severity, count
+                in trivy_data["severity_counts"].items()
+            ]
+
+            st.dataframe(
+                severity_rows,
+                hide_index=True,
+            )
+
+        elif trivy_data["dependency_inventory_found"]:
+
+            st.info(
+                "Trivy reported no known vulnerabilities "
+                "for the identified Python dependencies."
+            )
+
+        st.caption(
+            "No reported vulnerabilities does not "
+            "guarantee that the dependencies are secure."
         )
 
 # ==========================================
