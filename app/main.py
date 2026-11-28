@@ -5,6 +5,13 @@ from services.semgrep_service import parse_semgrep_report
 from services.trivy_service import parse_trivy_report
 
 
+import os
+
+from services.github_artifacts_service import (
+    get_run_artifacts,
+    download_artifact_json,
+)
+
 from services.github_service import (
     get_public_repository,
     get_workflow_runs,
@@ -12,6 +19,8 @@ from services.github_service import (
     get_job_logs,
 )
 
+
+from agents.pipeline_doctor_ui import show_pipeline_doctor
 
 # ==========================================
 # PAGE CONFIGURATION
@@ -454,10 +463,15 @@ if repo is not None:
                                 "Downloading job logs..."
                             ):
 
+                                
                                 log_result = get_job_logs(
                                     repo["name"],
                                     selected_job_id,
+                                    token=st.secrets.get(
+                                        "GITHUB_TOKEN"
+                                    ),
                                 )
+
 
                             st.session_state.job_log_data = (
                                 log_result
@@ -516,10 +530,22 @@ if repo is not None:
                             "Job Log Preview"
                         )
 
+
                         st.code(
                             log_result["text"],
                             language="text",
                         )
+
+                        # ==========================
+                        # PIPELINE DOCTOR AI
+                        # ==========================
+
+                        show_pipeline_doctor(
+                            repository=repo["name"],
+                            job_id=selected_job_id,
+                            log_text=log_result["text"],
+                        )
+
 
 
 # ==========================================
@@ -725,6 +751,159 @@ if uploaded_trivy is not None:
             "No reported vulnerabilities does not "
             "guarantee that the dependencies are secure."
         )
+
+# ==========================================
+# AUTOMATIC SECURITY REPORT RETRIEVAL
+# ==========================================
+
+st.divider()
+st.header("Automatic Security Report Retrieval")
+
+repo = st.session_state.repository
+workflow_data = st.session_state.workflow_data
+
+if repo is None or workflow_data is None:
+    st.info("Analyze a GitHub repository first.")
+
+else:
+    security_runs = [
+        run for run in workflow_data["runs"]
+        if "security" in run["name"].lower()
+    ]
+
+    if not security_runs:
+        st.warning(
+            "No security workflow runs found among "
+            "the recently retrieved runs."
+        )
+
+    else:
+        run_lookup = {
+            run["id"]: run
+            for run in security_runs
+        }
+
+        selected_run = st.selectbox(
+            "Select security workflow run",
+            options=list(run_lookup.keys()),
+            format_func=lambda run_id: (
+                f"{run_lookup[run_id]['name']} "
+                f"#{run_lookup[run_id]['number']}"
+            ),
+            key="security_artifact_run",
+        )
+
+        if st.button("Retrieve Security Reports"):
+
+            token = st.secrets.get("GITHUB_TOKEN")
+
+            try:
+                with st.spinner("Connecting to GitHub Actions..."):
+                    artifacts = get_run_artifacts(
+                        repo["name"],
+                        selected_run,
+                        token,
+                    )
+
+                report_types = [
+                    (
+                        "Semgrep",
+                        "semgrep-security-report",
+                        "semgrep-report.json",
+                        parse_semgrep_report,
+                    ),
+                    (
+                        "Trivy",
+                        "trivy-security-report",
+                        "trivy-report.json",
+                        parse_trivy_report,
+                    ),
+                ]
+
+                for (
+                    scanner,
+                    artifact_name,
+                    filename,
+                    parser,
+                ) in report_types:
+
+                    matches = [
+                        artifact
+                        for artifact in artifacts
+                        if artifact["name"] == artifact_name
+                        and not artifact.get("expired", False)
+                    ]
+
+                    if not matches:
+                        st.warning(
+                            f"{scanner}: no available artifact "
+                            "for this run."
+                        )
+                        continue
+
+                    raw_json = download_artifact_json(
+                        repo["name"],
+                        matches[0]["id"],
+                        filename,
+                        token,
+                    )
+
+                    result = parser(raw_json)
+
+                    st.subheader(f"{scanner} Results")
+
+                    if scanner == "Semgrep":
+                        st.metric(
+                            "Findings",
+                            result["total_findings"],
+                        )
+
+                        st.metric(
+                            "Scanner Errors",
+                            len(result["scan_errors"]),
+                        )
+
+                        if result["findings"]:
+                            st.dataframe(
+                                result["findings"],
+                                hide_index=True,
+                            )
+
+                    else:
+                        st.metric(
+                            "Packages",
+                            result["package_count"],
+                        )
+
+                        st.metric(
+                            "Vulnerabilities",
+                            result["vulnerability_count"],
+                        )
+
+                        if result["packages"]:
+                            st.dataframe(
+                                result["packages"],
+                                hide_index=True,
+                            )
+
+                        if result["vulnerabilities"]:
+                            st.dataframe(
+                                result["vulnerabilities"],
+                                hide_index=True,
+                            )
+
+                        if not result["dependency_inventory_found"]:
+                            st.warning(
+                                "No Python dependency inventory found."
+                            )
+
+                st.caption(
+                    "Results come from the selected workflow "
+                    "run, not necessarily the latest commit."
+                )
+
+            except (ValueError, RuntimeError) as error:
+                st.error(str(error))
 
 # ==========================================
 # FOOTER

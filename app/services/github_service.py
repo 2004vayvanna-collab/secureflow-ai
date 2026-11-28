@@ -230,6 +230,7 @@ def get_workflow_jobs(
 def get_job_logs(
     repository_full_name: str,
     job_id: int,
+    token: str | None = None,
 ) -> dict:
     """Retrieve a preview of GitHub Actions job logs."""
 
@@ -252,11 +253,16 @@ def get_job_logs(
 
     content = bytearray()
     truncated = False
+    
+    request_headers = HEADERS.copy()
+
+    if token:
+        request_headers["Authorization"] = f"Bearer {token}"
 
     try:
         with requests.get(
             api_url,
-            headers=HEADERS,
+            headers=request_headers,
             timeout=(5, 30),
             stream=True,
         ) as response:
