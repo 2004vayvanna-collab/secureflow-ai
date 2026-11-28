@@ -1,5 +1,6 @@
 
 import streamlit as st
+from services.semgrep_service import parse_semgrep_report
 
 from services.github_service import (
     get_public_repository,
@@ -517,6 +518,81 @@ if repo is not None:
                             language="text",
                         )
 
+
+# ==========================================
+# SEMGREP SECURITY CENTER
+# ==========================================
+
+st.divider()
+st.header("Security Center")
+st.subheader("Semgrep Security Report")
+
+uploaded_file = st.file_uploader(
+    "Upload semgrep-report.json",
+    type=["json"],
+)
+
+if uploaded_file is not None:
+    try:
+        report = parse_semgrep_report(
+            uploaded_file.getvalue()
+        )
+    except ValueError as error:
+        st.error(str(error))
+    else:
+        st.success("Semgrep report loaded!")
+
+        col1, col2, col3 = st.columns(3)
+
+        col1.metric(
+            "Findings",
+            report["total_findings"]
+        )
+
+        col2.metric(
+            "Affected Files",
+            report["affected_files"]
+        )
+
+        col3.metric(
+            "Scanner Errors",
+            len(report["scan_errors"])
+        )
+
+        st.subheader("Severity Distribution")
+
+        if report["severity_counts"]:
+            st.dataframe(
+                [
+                    {"Severity": severity, "Count": count}
+                    for severity, count
+                    in report["severity_counts"].items()
+                ],
+                hide_index=True,
+            )
+
+        st.subheader("Security Findings")
+
+        if report["findings"]:
+            st.dataframe(
+                report["findings"],
+                hide_index=True,
+            )
+        else:
+            st.info(
+                "No findings reported under the "
+                "selected Semgrep rules."
+            )
+
+        if report["scan_errors"]:
+            st.warning("Semgrep reported scanner errors.")
+            for error in report["scan_errors"]:
+                st.text(error)
+
+        st.caption(
+            "A successful scan or zero findings "
+            "does not guarantee vulnerability-free code."
+        )
 
 # ==========================================
 # FOOTER
