@@ -54,7 +54,7 @@ jobs:
   # JOB 2: TRIVY DEPENDENCY SCAN
   # ====================================
 
-  trivy:
+  
    
   # ====================================
   # JOB 2: TRIVY DEPENDENCY SCAN
