@@ -22,6 +22,8 @@ from services.github_service import (
 
 from agents.pipeline_doctor_ui import show_pipeline_doctor
 
+from agents.security_analyst_ui import show_security_analyst
+
 # ==========================================
 # PAGE CONFIGURATION
 # ==========================================
@@ -545,7 +547,8 @@ if repo is not None:
                             job_id=selected_job_id,
                             log_text=log_result["text"],
                         )
-
+manual_semgrep = None
+manual_trivy = None
 
 
 # ==========================================
@@ -566,6 +569,7 @@ if uploaded_file is not None:
         report = parse_semgrep_report(
             uploaded_file.getvalue()
         )
+        manual_semgrep = report
     except ValueError as error:
         st.error(str(error))
     else:
@@ -648,6 +652,7 @@ if uploaded_trivy is not None:
         trivy_data = parse_trivy_report(
             uploaded_trivy.getvalue()
         )
+        manual_trivy = trivy_data
 
     except ValueError as error:
         st.error(str(error))
@@ -756,6 +761,11 @@ if uploaded_trivy is not None:
 # AUTOMATIC SECURITY REPORT RETRIEVAL
 # ==========================================
 
+if "automatic_security_data" not in st.session_state:
+    st.session_state.automatic_security_data = None
+
+active_security_context = None
+
 st.divider()
 st.header("Automatic Security Report Retrieval")
 
@@ -793,7 +803,19 @@ else:
             key="security_artifact_run",
         )
 
+        active_security_context = (
+            repo["name"],
+            selected_run,
+        )
+
+
         if st.button("Retrieve Security Reports"):
+            
+            st.session_state.automatic_security_data = {
+                "context": active_security_context,
+                "semgrep": None,
+                "trivy": None,
+            }
 
             token = st.secrets.get("GITHUB_TOKEN")
 
@@ -850,6 +872,11 @@ else:
 
                     result = parser(raw_json)
 
+                    st.session_state.automatic_security_data[
+                        scanner.lower()
+                    ] = result
+
+
                     st.subheader(f"{scanner} Results")
 
                     if scanner == "Semgrep":
@@ -904,6 +931,28 @@ else:
 
             except (ValueError, RuntimeError) as error:
                 st.error(str(error))
+
+# ==========================================
+# SECURITY ANALYST AI INTERFACE
+# ==========================================
+
+automatic_reports = st.session_state.get(
+    "automatic_security_data"
+)
+
+# Use automatic reports only for the selected run
+if automatic_reports is not None:
+    if (
+        automatic_reports["context"]
+        != active_security_context
+    ):
+        automatic_reports = None
+
+show_security_analyst(
+    manual_semgrep=manual_semgrep,
+    manual_trivy=manual_trivy,
+    automatic_reports=automatic_reports,
+)
 
 # ==========================================
 # FOOTER
