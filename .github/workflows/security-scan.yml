@@ -1,5 +1,5 @@
 
-name: Security Scan - Semgrep
+name: Security Scan - Semgrep and Trivy
 
 on:
   push:
@@ -10,6 +10,11 @@ permissions:
   contents: read
 
 jobs:
+
+  # ====================================
+  # JOB 1: SEMGREP SOURCE CODE SCAN
+  # ====================================
+
   semgrep:
     name: Semgrep Code Scan
     runs-on: ubuntu-latest
@@ -35,11 +40,44 @@ jobs:
             --output semgrep-report.json \
             .
 
-      - name: Upload security report
+      - name: Upload Semgrep report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: semgrep-security-report
           path: semgrep-report.json
           if-no-files-found: warn
+          retention-days: 7
+
+
+  # ====================================
+  # JOB 2: TRIVY DEPENDENCY SCAN
+  # ====================================
+
+  trivy:
+    name: Trivy Dependency Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "vuln"
+          format: "json"
+          output: "trivy-report.json"
+          exit-code: "0"
+          skip-dirs: ".venv"
+
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-security-report
+          path: trivy-report.json
+          if-no-files-found: error
           retention-days: 7
