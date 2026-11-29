@@ -24,6 +24,8 @@ from agents.pipeline_doctor_ui import show_pipeline_doctor
 
 from agents.security_analyst_ui import show_security_analyst
 
+from app.agents.release_advisor_ui import show_release_advisor
+
 # ==========================================
 # PAGE CONFIGURATION
 # ==========================================
@@ -952,6 +954,18 @@ show_security_analyst(
     manual_semgrep=manual_semgrep,
     manual_trivy=manual_trivy,
     automatic_reports=automatic_reports,
+)
+
+# ==========================================
+# RELEASE ADVISOR INTERFACE
+# ==========================================
+
+show_release_advisor(
+    repository=st.session_state.repository,
+    workflow_data=st.session_state.workflow_data,
+    reports=st.session_state.get(
+        "automatic_security_data"
+    ),
 )
 
 # ==========================================
