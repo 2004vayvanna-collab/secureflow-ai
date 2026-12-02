@@ -25,3 +25,13 @@ logs/
 
 # Temporary files
 *.log
+
+# Editor / operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local exports / packaged archives
+*.zip
+*.xlsx
